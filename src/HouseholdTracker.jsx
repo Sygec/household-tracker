@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Check, Plus, X, Trash2, MapPin, Clock, List, Home as HomeIcon, ChevronRight, Search } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Check, Plus, X, Trash2, MapPin, Clock, List, Home as HomeIcon, ChevronRight, Search, Download, Upload, Settings as SettingsIcon } from 'lucide-react';
+import { storage } from './storage';
 
 const DEFAULT_ROOMS = ['Whole House', 'Kitchen', 'Bathroom', 'Bedroom', 'Garage', 'Exterior', 'HVAC'];
 
@@ -109,12 +110,14 @@ export default function HouseholdTracker() {
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [newRoomInput, setNewRoomInput] = useState('');
   const [flashId, setFlashId] = useState(null);
+  const [importError, setImportError] = useState(null);
+  const fileInputRef = useRef(null);
 
   // Load from storage
   useEffect(() => {
     (async () => {
       try {
-        const result = await window.storage.get('household-data');
+        const result = await storage.get('household-data');
         if (result && result.value) {
           const parsed = JSON.parse(result.value);
           const loadedRooms =
@@ -134,7 +137,7 @@ export default function HouseholdTracker() {
 
   const persist = useCallback(async (nextTasks, nextRooms, nextColors) => {
     try {
-      const result = await window.storage.set(
+      const result = await storage.set(
         'household-data',
         JSON.stringify({ tasks: nextTasks, rooms: nextRooms, roomColors: nextColors })
       );
@@ -221,6 +224,50 @@ export default function HouseholdTracker() {
     );
   };
 
+  const exportData = () => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      tasks,
+      rooms,
+      roomColors,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `household-backup-${todayStr()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const importData = (file) => {
+    setImportError(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (!parsed || !Array.isArray(parsed.tasks)) {
+          setImportError('That file doesn’t look like a Household backup.');
+          return;
+        }
+        const importedRooms =
+          Array.isArray(parsed.rooms) && parsed.rooms.length ? parsed.rooms : DEFAULT_ROOMS;
+        const importedColors = buildColorMap(importedRooms, parsed.roomColors || {});
+        setTasks(parsed.tasks);
+        setRooms(importedRooms);
+        setRoomColors(importedColors);
+        persist(parsed.tasks, importedRooms, importedColors);
+      } catch (err) {
+        setImportError('Couldn’t read that file — is it valid JSON?');
+      }
+    };
+    reader.onerror = () => setImportError('Couldn’t read that file.');
+    reader.readAsText(file);
+  };
+
   const filteredTasks = tasks.filter((t) => roomFilter === 'All' || t.room === roomFilter);
   const grouped = { overdue: [], soon: [], upcoming: [] };
   filteredTasks.forEach((t) => grouped[statusOf(t.nextDue)].push(t));
@@ -245,7 +292,10 @@ export default function HouseholdTracker() {
         input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
       `}</style>
       {/* Header */}
-      <header className="bg-slate-800 text-stone-50 px-4 pt-6 pb-4 sticky top-0 z-10">
+      <header
+        className="bg-slate-800 text-stone-50 px-4 pb-4 sticky top-0 z-10"
+        style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top))' }}
+      >
         <h1 className="text-xl font-bold tracking-tight">Household</h1>
         {saveError && (
           <p className="text-orange-300 text-xs mt-1 font-mono">couldn't save — check connection</p>
@@ -253,7 +303,10 @@ export default function HouseholdTracker() {
       </header>
 
       {/* Main content */}
-      <main className="flex-1 overflow-y-auto pb-24">
+      <main
+        className="flex-1 overflow-y-auto"
+        style={{ paddingBottom: 'calc(7rem + env(safe-area-inset-bottom))' }}
+      >
         {view === 'tasks' && (
           <TasksView
             rooms={rooms}
@@ -283,6 +336,16 @@ export default function HouseholdTracker() {
             deleteRoom={deleteRoom}
           />
         )}
+        {view === 'settings' && (
+          <SettingsView
+            exportData={exportData}
+            onPickImport={() => fileInputRef.current?.click()}
+            importError={importError}
+            hasData={tasks.length > 0}
+            taskCount={tasks.length}
+            roomCount={rooms.length}
+          />
+        )}
         {view === 'history' && (
           <HistoryView
             history={allHistory}
@@ -303,7 +366,8 @@ export default function HouseholdTracker() {
             setEditingTask(null);
             setShowTaskModal(true);
           }}
-          className="fixed bottom-20 right-4 bg-teal-600 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+          className="fixed right-4 bg-teal-600 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+          style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
           aria-label="Add task"
         >
           <Plus size={26} />
@@ -311,11 +375,27 @@ export default function HouseholdTracker() {
       )}
 
       {/* Bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 flex justify-around py-2 z-10">
+      <nav
+        className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 flex justify-around pt-2 z-10"
+        style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}
+      >
         <NavButton icon={<List size={20} />} label="Tasks" active={view === 'tasks'} onClick={() => setView('tasks')} />
         <NavButton icon={<HomeIcon size={20} />} label="Rooms" active={view === 'rooms'} onClick={() => setView('rooms')} />
         <NavButton icon={<Clock size={20} />} label="History" active={view === 'history'} onClick={() => setView('history')} />
+        <NavButton icon={<SettingsIcon size={20} />} label="Settings" active={view === 'settings'} onClick={() => setView('settings')} />
       </nav>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) importData(file);
+          e.target.value = '';
+        }}
+      />
 
       {showTaskModal && (
         <TaskModal
@@ -545,6 +625,74 @@ function RoomsView({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function SettingsView({ exportData, onPickImport, importError, hasData, taskCount, roomCount }) {
+  const [confirmImport, setConfirmImport] = useState(false);
+
+  return (
+    <div className="px-4 py-3">
+      <div className="bg-white rounded-lg p-4 shadow-sm">
+        <p className="text-xs font-semibold text-stone-500 mb-1">BACKUP &amp; RESTORE</p>
+        <p className="text-xs text-stone-400 mb-4">
+          Export saves all your tasks, history, and rooms to a file you can keep somewhere safe.
+          Import restores everything from a saved backup, replacing what's currently in the app.
+        </p>
+        <div className="flex gap-2">
+          <button
+            onClick={exportData}
+            disabled={!hasData}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium border ${
+              hasData
+                ? 'border-stone-300 text-slate-800 active:bg-stone-100'
+                : 'border-stone-200 text-stone-300'
+            }`}
+          >
+            <Download size={16} /> Export
+          </button>
+          <button
+            onClick={() => setConfirmImport(true)}
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium border border-stone-300 text-slate-800 active:bg-stone-100"
+          >
+            <Upload size={16} /> Import
+          </button>
+        </div>
+        {importError && <p className="text-xs text-orange-700 mt-2">{importError}</p>}
+        <p className="text-xs text-stone-400 mt-4 pt-3 border-t border-stone-100">
+          {taskCount} task{taskCount === 1 ? '' : 's'} · {roomCount} room{roomCount === 1 ? '' : 's'} currently tracked
+        </p>
+      </div>
+
+      {confirmImport && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-30 px-6" onClick={() => setConfirmImport(false)}>
+          <div className="bg-white rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-slate-800 mb-1">Import backup?</h3>
+            <p className="text-sm text-stone-500 mb-4">
+              This replaces all current tasks, history, and rooms with the contents of the backup
+              file. Consider exporting first if you might want to keep what you have now.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setConfirmImport(false)}
+                className="flex-1 py-2.5 rounded-lg text-sm font-medium border border-stone-300 text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmImport(false);
+                  onPickImport();
+                }}
+                className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-white bg-teal-600"
+              >
+                Choose file
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

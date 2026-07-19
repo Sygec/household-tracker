@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  /* Used by the room filter chip rows — hides the scrollbar but keeps scrolling. */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  /* Stops the whole page rubber-banding when installed to the Home Screen. */
+  overscroll-behavior-y: none;
+  background-color: #fafaf9;
+}
+
+/* Strips iOS's native date widget rendering so width: 100% is respected. */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+/* Removes the grey tap flash on iOS without disabling focus outlines. */
+button,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Keeps keyboard focus visible for accessibility. */
+:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
