@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon.png'],
       manifest: {
-        name: 'Household Tracker',
-        short_name: 'Household',
-        description: 'Track home maintenance tasks and when they were last done.',
+        name: 'Maison',
+        short_name: 'Maison',
+        description: "Suivez les tâches d'entretien de la maison et la date de leur dernière réalisation.",
         theme_color: '#1e293b',
         background_color: '#fafaf9',
         display: 'standalone',

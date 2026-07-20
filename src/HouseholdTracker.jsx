@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Check, Plus, X, Trash2, MapPin, Clock, List, Home as HomeIcon, ChevronRight, Search, Download, Upload, Settings as SettingsIcon } from 'lucide-react';
 import { storage } from './storage';
 
-const DEFAULT_ROOMS = ['Whole House', 'Kitchen', 'Bathroom', 'Bedroom', 'Garage', 'Exterior', 'HVAC'];
+const DEFAULT_ROOMS = ['Toute la maison', 'Cuisine', 'Salle de bain', 'Chambre', 'Garage', 'Extérieur', 'CVC'];
 
 const UNIT_DAYS = { days: 1, weeks: 7, months: 30, years: 365 };
 
@@ -27,24 +27,35 @@ function daysBetween(a, b) {
 
 function formatDate(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function monthLabel(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 }
 
+// French frequency phrasing needs the noun's gender ("tous les" vs "toutes les")
+// and its plural form ("mois" is invariable), so it can't reuse the English helper.
+const UNIT_NOUN = { days: 'jour', weeks: 'semaine', months: 'mois', years: 'an' };
+const UNIT_FEMININE = { days: false, weeks: true, months: false, years: false };
+
 function frequencyLabel(value, unit) {
-  const u = value === 1 ? unit.slice(0, -1) : unit;
-  return `every ${value} ${u}`;
+  const noun = UNIT_NOUN[unit];
+  const plural = unit === 'months' ? noun : noun + 's';
+  const article = UNIT_FEMININE[unit] ? 'toutes les' : 'tous les';
+  // "tous les jours" (every day) rather than "tous les 1 jour".
+  return value === 1 ? `${article} ${plural}` : `${article} ${value} ${plural}`;
 }
 
 function dueStatusText(nextDue) {
   const diff = daysBetween(todayStr(), nextDue);
-  if (diff < 0) return `${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'} overdue`;
-  if (diff === 0) return 'due today';
-  return `due in ${diff} day${diff === 1 ? '' : 's'}`;
+  if (diff < 0) {
+    const n = Math.abs(diff);
+    return n === 1 ? "en retard d'1 jour" : `en retard de ${n} jours`;
+  }
+  if (diff === 0) return "à faire aujourd'hui";
+  return diff === 1 ? 'à faire dans 1 jour' : `à faire dans ${diff} jours`;
 }
 
 function statusOf(nextDue) {
@@ -55,9 +66,9 @@ function statusOf(nextDue) {
 }
 
 const STATUS_STYLES = {
-  overdue: { text: 'text-orange-700', bg: 'bg-orange-50', label: 'OVERDUE' },
-  soon: { text: 'text-teal-700', bg: 'bg-teal-50', label: 'DUE SOON' },
-  upcoming: { text: 'text-stone-500', bg: 'bg-stone-50', label: 'UPCOMING' },
+  overdue: { text: 'text-orange-700', bg: 'bg-orange-50', label: 'EN RETARD' },
+  soon: { text: 'text-teal-700', bg: 'bg-teal-50', label: 'BIENTÔT' },
+  upcoming: { text: 'text-stone-500', bg: 'bg-stone-50', label: 'À VENIR' },
 };
 
 // Distinct from the orange/teal used for urgency text, so stripe color and status text
@@ -236,7 +247,7 @@ export default function HouseholdTracker() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `household-backup-${todayStr()}.json`;
+    a.download = `sauvegarde-maison-${todayStr()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -250,7 +261,7 @@ export default function HouseholdTracker() {
       try {
         const parsed = JSON.parse(e.target.result);
         if (!parsed || !Array.isArray(parsed.tasks)) {
-          setImportError('That file doesn’t look like a Household backup.');
+          setImportError('Ce fichier ne ressemble pas à une sauvegarde Maison.');
           return;
         }
         const importedRooms =
@@ -261,10 +272,10 @@ export default function HouseholdTracker() {
         setRoomColors(importedColors);
         persist(parsed.tasks, importedRooms, importedColors);
       } catch (err) {
-        setImportError('Couldn’t read that file — is it valid JSON?');
+        setImportError('Impossible de lire ce fichier — est-ce un JSON valide ?');
       }
     };
-    reader.onerror = () => setImportError('Couldn’t read that file.');
+    reader.onerror = () => setImportError('Impossible de lire ce fichier.');
     reader.readAsText(file);
   };
 
@@ -280,7 +291,7 @@ export default function HouseholdTracker() {
   if (loading) {
     return (
       <div className="min-h-screen bg-stone-50 flex items-center justify-center">
-        <p className="text-stone-400 font-mono text-sm">loading…</p>
+        <p className="text-stone-400 font-mono text-sm">chargement…</p>
       </div>
     );
   }
@@ -296,9 +307,9 @@ export default function HouseholdTracker() {
         className="bg-slate-800 text-stone-50 px-4 pb-4 sticky top-0 z-10"
         style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top))' }}
       >
-        <h1 className="text-xl font-bold tracking-tight">Household</h1>
+        <h1 className="text-xl font-bold tracking-tight">Maison</h1>
         {saveError && (
-          <p className="text-orange-300 text-xs mt-1 font-mono">couldn't save — check connection</p>
+          <p className="text-orange-300 text-xs mt-1 font-mono">échec de l'enregistrement — vérifiez la connexion</p>
         )}
       </header>
 
@@ -368,7 +379,7 @@ export default function HouseholdTracker() {
           }}
           className="fixed right-4 bg-teal-600 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg active:scale-95 transition-transform"
           style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
-          aria-label="Add task"
+          aria-label="Ajouter une tâche"
         >
           <Plus size={26} />
         </button>
@@ -379,10 +390,10 @@ export default function HouseholdTracker() {
         className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 flex justify-around pt-2 z-10"
         style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}
       >
-        <NavButton icon={<List size={20} />} label="Tasks" active={view === 'tasks'} onClick={() => setView('tasks')} />
-        <NavButton icon={<HomeIcon size={20} />} label="Rooms" active={view === 'rooms'} onClick={() => setView('rooms')} />
-        <NavButton icon={<Clock size={20} />} label="History" active={view === 'history'} onClick={() => setView('history')} />
-        <NavButton icon={<SettingsIcon size={20} />} label="Settings" active={view === 'settings'} onClick={() => setView('settings')} />
+        <NavButton icon={<List size={20} />} label="Tâches" active={view === 'tasks'} onClick={() => setView('tasks')} />
+        <NavButton icon={<HomeIcon size={20} />} label="Pièces" active={view === 'rooms'} onClick={() => setView('rooms')} />
+        <NavButton icon={<Clock size={20} />} label="Historique" active={view === 'history'} onClick={() => setView('history')} />
+        <NavButton icon={<SettingsIcon size={20} />} label="Réglages" active={view === 'settings'} onClick={() => setView('settings')} />
       </nav>
 
       <input
@@ -440,14 +451,14 @@ function TasksView({ rooms, colorFor, roomFilter, setRoomFilter, grouped, markDo
 
       {!hasAnyTasks && (
         <div className="px-4 py-16 text-center">
-          <p className="text-stone-500 mb-1">No tasks yet.</p>
-          <p className="text-stone-400 text-sm">Tap + to add the first thing to track.</p>
+          <p className="text-stone-500 mb-1">Aucune tâche pour le moment.</p>
+          <p className="text-stone-400 text-sm">Touchez + pour ajouter la première chose à suivre.</p>
         </div>
       )}
 
       {hasAnyTasks && totalShown === 0 && (
         <div className="px-4 py-16 text-center">
-          <p className="text-stone-500">Nothing tracked in this room yet.</p>
+          <p className="text-stone-500">Rien à suivre dans cette pièce.</p>
         </div>
       )}
 
@@ -488,7 +499,7 @@ function TaskCard({ task, colorFor, markDone, flashing, onOpen }) {
       <button
         onClick={() => markDone(task)}
         className="px-4 flex items-center justify-center text-stone-300 active:text-teal-600"
-        aria-label="Mark done"
+        aria-label="Marquer comme fait"
       >
         <Check size={22} strokeWidth={3} className={flashing ? 'text-teal-600' : ''} />
       </button>
@@ -506,7 +517,7 @@ function ColorSwatches({ selected, taken = [], onPick }) {
           <button
             key={c}
             onClick={() => onPick(c)}
-            aria-label={isTaken ? 'Color already used' : 'Choose color'}
+            aria-label={isTaken ? 'Couleur déjà utilisée' : 'Choisir une couleur'}
             className={`w-7 h-7 rounded-full ${c} flex items-center justify-center transition-transform ${
               isSelected ? 'ring-2 ring-offset-2 ring-slate-800 scale-110' : ''
             } ${isTaken ? 'opacity-30' : ''}`}
@@ -553,7 +564,7 @@ function RoomsView({
             value={newRoomInput}
             onChange={(e) => setNewRoomInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submitNewRoom()}
-            placeholder="Add a room or area"
+            placeholder="Ajouter une pièce ou un espace"
             className="flex-1 min-w-0 box-border border border-stone-300 rounded-lg px-3 py-2 text-base bg-white"
             style={{ WebkitAppearance: 'none', appearance: 'none' }}
           />
@@ -564,16 +575,16 @@ function RoomsView({
               canAdd ? 'bg-teal-600' : 'bg-stone-300'
             }`}
           >
-            Add
+            Ajouter
           </button>
         </div>
         {nameTaken && (
-          <p className="text-xs text-orange-700 mb-2">That room already exists.</p>
+          <p className="text-xs text-orange-700 mb-2">Cette pièce existe déjà.</p>
         )}
-        <p className="text-xs font-semibold text-stone-500 mb-2">COLOR</p>
+        <p className="text-xs font-semibold text-stone-500 mb-2">COULEUR</p>
         <ColorSwatches selected={suggested} taken={usedColors} onPick={setPendingColor} />
         <p className="text-xs text-stone-400 mt-2">
-          Faded colors are already used by another room.
+          Les couleurs estompées sont déjà utilisées par une autre pièce.
         </p>
       </div>
 
@@ -591,12 +602,12 @@ function RoomsView({
                     className={`w-5 h-5 rounded-full ${colorFor(r)} ${
                       isEditing ? 'ring-2 ring-offset-2 ring-slate-800' : ''
                     }`}
-                    aria-label={`Change color for ${r}`}
+                    aria-label={`Changer la couleur de ${r}`}
                   />
                   <div>
                     <p className="font-medium text-slate-800">{r}</p>
                     <p className="text-xs text-stone-400">
-                      {count} task{count === 1 ? '' : 's'}
+                      {count} tâche{count === 1 ? '' : 's'}
                     </p>
                   </div>
                 </div>
@@ -604,7 +615,7 @@ function RoomsView({
                   onClick={() => deleteRoom(r)}
                   disabled={count > 0}
                   className={count > 0 ? 'text-stone-200' : 'text-stone-400 active:text-orange-600'}
-                  title={count > 0 ? 'Reassign tasks before deleting' : 'Delete room'}
+                  title={count > 0 ? 'Réattribuez les tâches avant de supprimer' : 'Supprimer la pièce'}
                 >
                   <Trash2 size={18} />
                 </button>
@@ -635,10 +646,11 @@ function SettingsView({ exportData, onPickImport, importError, hasData, taskCoun
   return (
     <div className="px-4 py-3">
       <div className="bg-white rounded-lg p-4 shadow-sm">
-        <p className="text-xs font-semibold text-stone-500 mb-1">BACKUP &amp; RESTORE</p>
+        <p className="text-xs font-semibold text-stone-500 mb-1">SAUVEGARDE ET RESTAURATION</p>
         <p className="text-xs text-stone-400 mb-4">
-          Export saves all your tasks, history, and rooms to a file you can keep somewhere safe.
-          Import restores everything from a saved backup, replacing what's currently in the app.
+          L'exportation enregistre toutes vos tâches, votre historique et vos pièces dans un fichier
+          que vous pouvez conserver en lieu sûr. L'importation restaure tout à partir d'une sauvegarde,
+          en remplaçant ce qui se trouve actuellement dans l'application.
         </p>
         <div className="flex gap-2">
           <button
@@ -650,35 +662,36 @@ function SettingsView({ exportData, onPickImport, importError, hasData, taskCoun
                 : 'border-stone-200 text-stone-300'
             }`}
           >
-            <Download size={16} /> Export
+            <Download size={16} /> Exporter
           </button>
           <button
             onClick={() => setConfirmImport(true)}
             className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium border border-stone-300 text-slate-800 active:bg-stone-100"
           >
-            <Upload size={16} /> Import
+            <Upload size={16} /> Importer
           </button>
         </div>
         {importError && <p className="text-xs text-orange-700 mt-2">{importError}</p>}
         <p className="text-xs text-stone-400 mt-4 pt-3 border-t border-stone-100">
-          {taskCount} task{taskCount === 1 ? '' : 's'} · {roomCount} room{roomCount === 1 ? '' : 's'} currently tracked
+          {taskCount} tâche{taskCount === 1 ? '' : 's'} · {roomCount} pièce{roomCount === 1 ? '' : 's'} actuellement suivies
         </p>
       </div>
 
       {confirmImport && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-30 px-6" onClick={() => setConfirmImport(false)}>
           <div className="bg-white rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-800 mb-1">Import backup?</h3>
+            <h3 className="text-base font-bold text-slate-800 mb-1">Importer la sauvegarde ?</h3>
             <p className="text-sm text-stone-500 mb-4">
-              This replaces all current tasks, history, and rooms with the contents of the backup
-              file. Consider exporting first if you might want to keep what you have now.
+              Cela remplace toutes les tâches, l'historique et les pièces actuels par le contenu du
+              fichier de sauvegarde. Pensez à exporter d'abord si vous souhaitez conserver ce que
+              vous avez maintenant.
             </p>
             <div className="flex gap-2">
               <button
                 onClick={() => setConfirmImport(false)}
                 className="flex-1 py-2.5 rounded-lg text-sm font-medium border border-stone-300 text-slate-600"
               >
-                Cancel
+                Annuler
               </button>
               <button
                 onClick={() => {
@@ -687,7 +700,7 @@ function SettingsView({ exportData, onPickImport, importError, hasData, taskCoun
                 }}
                 className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-white bg-teal-600"
               >
-                Choose file
+                Choisir un fichier
               </button>
             </div>
           </div>
@@ -711,7 +724,7 @@ function RoomChips({ rooms, colorFor, value, onChange }) {
           }`}
         >
           {r !== 'All' && <span className={`w-2 h-2 rounded-full ${colorFor(r)}`} />}
-          {r}
+          {r === 'All' ? 'Toutes' : r}
         </button>
       ))}
     </div>
@@ -747,7 +760,7 @@ function HistoryView({ history, rooms, colorFor, roomFilter, setRoomFilter, quer
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tasks or rooms"
+            placeholder="Rechercher une tâche ou une pièce"
             className="w-full box-border border border-stone-300 rounded-lg pl-9 pr-9 py-2 text-base bg-white"
             style={{ WebkitAppearance: 'none', appearance: 'none', minWidth: 0 }}
           />
@@ -755,7 +768,7 @@ function HistoryView({ history, rooms, colorFor, roomFilter, setRoomFilter, quer
             <button
               onClick={() => setQuery('')}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 p-1"
-              aria-label="Clear search"
+              aria-label="Effacer la recherche"
             >
               <X size={16} />
             </button>
@@ -767,21 +780,21 @@ function HistoryView({ history, rooms, colorFor, roomFilter, setRoomFilter, quer
 
       {history.length === 0 && (
         <div className="px-4 py-16 text-center">
-          <p className="text-stone-500">Nothing logged yet.</p>
-          <p className="text-stone-400 text-sm">Mark a task done and it'll show up here.</p>
+          <p className="text-stone-500">Rien d'enregistré pour le moment.</p>
+          <p className="text-stone-400 text-sm">Marquez une tâche comme faite et elle apparaîtra ici.</p>
         </div>
       )}
 
       {history.length > 0 && filtered.length === 0 && (
         <div className="px-4 py-16 text-center">
-          <p className="text-stone-500">No matches.</p>
-          <p className="text-stone-400 text-sm">Try a different word, or clear the filters.</p>
+          <p className="text-stone-500">Aucun résultat.</p>
+          <p className="text-stone-400 text-sm">Essayez un autre mot ou effacez les filtres.</p>
         </div>
       )}
 
       {filtered.length > 0 && (q || roomFilter !== 'All') && (
         <p className="px-4 pt-3 pb-1 text-xs font-mono text-stone-400">
-          {filtered.length} match{filtered.length === 1 ? '' : 'es'}
+          {filtered.length} résultat{filtered.length === 1 ? '' : 's'}
         </p>
       )}
 
@@ -790,7 +803,7 @@ function HistoryView({ history, rooms, colorFor, roomFilter, setRoomFilter, quer
           <div className="flex items-baseline justify-between px-4 pt-2 pb-1">
             <p className="text-xs font-bold tracking-wider text-stone-500">{m.label.toUpperCase()}</p>
             <p className="text-xs font-mono text-stone-400">
-              {m.entries.length} logged
+              {m.entries.length} enregistrée{m.entries.length === 1 ? '' : 's'}
             </p>
           </div>
           <div className="px-4 flex flex-col gap-2">
@@ -836,21 +849,21 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-slate-800">{task ? 'Edit Task' : 'New Task'}</h2>
+          <h2 className="text-lg font-bold text-slate-800">{task ? 'Modifier la tâche' : 'Nouvelle tâche'}</h2>
           <button onClick={onClose} className="text-stone-400">
             <X size={22} />
           </button>
         </div>
 
-        <label className="block text-xs font-semibold text-stone-500 mb-1">TASK NAME</label>
+        <label className="block text-xs font-semibold text-stone-500 mb-1">NOM DE LA TÂCHE</label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Replace HVAC filter"
+          placeholder="ex. Remplacer le filtre CVC"
           className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-4 text-base"
         />
 
-        <label className="block text-xs font-semibold text-stone-500 mb-1">ROOM / AREA</label>
+        <label className="block text-xs font-semibold text-stone-500 mb-1">PIÈCE / ESPACE</label>
         <select
           value={room}
           onChange={(e) => setRoom(e.target.value)}
@@ -863,7 +876,7 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
           ))}
         </select>
 
-        <label className="block text-xs font-semibold text-stone-500 mb-1">REPEATS</label>
+        <label className="block text-xs font-semibold text-stone-500 mb-1">RÉPÉTITION</label>
         <div className="flex gap-2 mb-4">
           <input
             type="text"
@@ -878,16 +891,16 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
             onChange={(e) => setFrequencyUnit(e.target.value)}
             className="flex-1 border border-stone-300 rounded-lg px-3 py-2 text-base bg-white"
           >
-            <option value="days">days</option>
-            <option value="weeks">weeks</option>
-            <option value="months">months</option>
-            <option value="years">years</option>
+            <option value="days">jours</option>
+            <option value="weeks">semaines</option>
+            <option value="months">mois</option>
+            <option value="years">ans</option>
           </select>
         </div>
 
         {!task && (
           <>
-            <label className="block text-xs font-semibold text-stone-500 mb-1">FIRST DUE DATE</label>
+            <label className="block text-xs font-semibold text-stone-500 mb-1">PREMIÈRE ÉCHÉANCE</label>
             <input
               type="date"
               value={startDue}
@@ -908,7 +921,7 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
 
         {task && task.history && task.history.length > 0 && (
           <div className="mb-4">
-            <p className="text-xs font-semibold text-stone-500 mb-1">RECENT HISTORY</p>
+            <p className="text-xs font-semibold text-stone-500 mb-1">HISTORIQUE RÉCENT</p>
             <div className="flex flex-col gap-1">
               {task.history.slice(0, 5).map((h, i) => (
                 <p key={i} className="text-sm text-stone-600 font-mono">
@@ -925,7 +938,7 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
               onClick={() => onDelete(task.id)}
               className="px-4 py-2.5 rounded-lg border border-orange-300 text-orange-700 text-sm font-medium flex items-center gap-1"
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> Supprimer
             </button>
           )}
           <button
@@ -944,7 +957,7 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
               canSave ? 'bg-teal-600' : 'bg-stone-300'
             }`}
           >
-            {task ? 'Save Changes' : 'Add Task'}
+            {task ? 'Enregistrer' : 'Ajouter la tâche'}
           </button>
         </div>
       </div>
