@@ -44,5 +44,5 @@ npm run preview  # preview the production build locally
 
 ## Deployment
 
-Every push to `master` is built and published to GitHub Pages by the
+Every push to `main` is built and published to GitHub Pages by the
 [deploy workflow](.github/workflows/deploy.yml).
