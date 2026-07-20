@@ -859,7 +859,7 @@ function TaskModal({ task, rooms, onSave, onDelete, onClose }) {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="ex. Remplacer le filtre CVC"
+          placeholder="ex. Nettoyer les gouttières"
           className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-4 text-base"
         />
 
